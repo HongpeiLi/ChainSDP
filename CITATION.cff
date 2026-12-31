@@ -1,0 +1,46 @@
+cff-version: 1.2.0
+message: "If you use ChainSDP, please cite the paper below."
+type: software
+title: "ChainSDP: A GPU Interior-Point Solver for Certifiable Trajectory Optimization"
+abstract: >-
+  ChainSDP is an interior-point solver for the semidefinite programs of moment-SOS relaxations
+  of multistage polynomial optimization, such as robot trajectory optimization. It
+  carries the temporal chain structure of these relaxations into the Newton system: the stage
+  interiors are eliminated independently in batched GPU kernels, leaving a small block-tridiagonal
+  system on the interfaces between consecutive stages.
+authors:
+  - family-names: Li
+    given-names: Hongpei
+version: 0.1.0
+date-released: "2026-12-31"
+license: Apache-2.0
+repository-code: "https://github.com/HongpeiLi/ChainSDP"
+url: "https://github.com/HongpeiLi/ChainSDP"
+keywords:
+  - semidefinite programming
+  - sum of squares
+  - interior-point method
+  - trajectory optimization
+  - GPU
+  - CUDA
+preferred-citation:
+  type: article
+  title: "ChainSDP: A GPU Interior-Point Solver for Certifiable Trajectory Optimization"
+  authors:
+    - family-names: Huang
+      given-names: Yicheng
+    - family-names: Li
+      given-names: Hongpei
+    - family-names: Kang
+      given-names: Shucheng
+    - family-names: Ge
+      given-names: Dongdong
+    - family-names: Liu
+      given-names: Huikang
+    - family-names: Yang
+      given-names: Heng
+  journal: "arXiv preprint arXiv:2612.47725"
+  year: 2026
+  month: 12
+  doi: "10.48550/arXiv.2612.47725"
+  url: "https://arxiv.org/abs/2612.47725"

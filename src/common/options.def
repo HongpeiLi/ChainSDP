@@ -1,0 +1,38 @@
+/* Runtime options: every CHAINSDP_* environment variable the solver reads.
+ *
+ *   CHAINSDP_BOOL  (NAME, default, doc)
+ *   CHAINSDP_INT   (NAME, default, minimum, maximum, doc)
+ *   CHAINSDP_DOUBLE(NAME, default, minimum, maximum, doc)
+ *
+ * parameters.h holds every number; this file lists which of them an
+ * environment variable may override, with its name, accepted range and
+ * documentation.  A default is the parameters.h macro CHAINSDP_<NAME>_DEFAULT.
+ * NAME is the variable without its CHAINSDP_ prefix; code reads it as
+ * chainsdp_option_<type>(CHAINSDP_OPT_NAME).  Entries are grouped, then sorted by
+ * name.
+ */
+
+/* ---- CPU worker ---- */
+CHAINSDP_BOOL(CPU_MULTI_CENTERING, CHAINSDP_CPU_MULTI_CENTERING_DEFAULT,
+              "Near convergence, also try the centering parameter times "
+              "CHAINSDP_CPU_CENTERING_SHRINK and CHAINSDP_CPU_CENTERING_GROW and keep "
+              "the one with the largest predicted reduction, step length times "
+              "(1 - sigma).")
+CHAINSDP_INT(PARDISO_MSGLVL, CHAINSDP_PARDISO_MSGLVL_DEFAULT, 0, 1,
+             "PARDISO message level; 1 prints its analysis and factorization "
+             "statistics.")
+CHAINSDP_INT(PARDISO_THREADS, CHAINSDP_PARDISO_THREADS_DEFAULT, 1, 1024,
+             "Threads of the MKL PARDISO factorization (BLAS/LAPACK stay serial).")
+
+/* ---- GPU, direct route (full Schur system, cuDSS) ---- */
+CHAINSDP_BOOL(GPU_CUDSS_DETERMINISTIC, CHAINSDP_GPU_CUDSS_DETERMINISTIC_DEFAULT,
+              "Run cuDSS in deterministic mode.")
+CHAINSDP_BOOL(GPU_NEWTON_KRYLOV, CHAINSDP_GPU_NEWTON_KRYLOV_DEFAULT,
+              "Refine the Newton direction with FGMRES preconditioned by the Schur "
+              "factorization (direct backend, near convergence).")
+CHAINSDP_DOUBLE(GPU_NEWTON_PRIMAL_WEIGHT, CHAINSDP_GPU_NEWTON_PRIMAL_WEIGHT_DEFAULT, 1.0, DBL_MAX,
+                "Weight of the primal residual in the steps of GPU_NEWTON_KRYLOV after "
+                "a converged point missed the tolerance on the problem itself.")
+CHAINSDP_BOOL(GPU_SPARSE_CONGRUENCE, CHAINSDP_GPU_SPARSE_CONGRUENCE_DEFAULT,
+              "Form the Schur contributions of PSD cones of order "
+              "CHAINSDP_GPU_SCHUR_SPARSE_CONGRUENCE_MIN_ORDER or more by sparse congruence.")

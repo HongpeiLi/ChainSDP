@@ -1,0 +1,98 @@
+set(_install_prefix "@CMAKE_CURRENT_BINARY_DIR@/installed-package")
+set(_consumer_build_root "@CMAKE_CURRENT_BINARY_DIR@/installed-consumer-build")
+file(REMOVE_RECURSE "${_install_prefix}" "${_consumer_build_root}")
+
+set(_install_command
+    "@CMAKE_COMMAND@" --install "@CMAKE_BINARY_DIR@"
+    --prefix "${_install_prefix}")
+if(TEST_CONFIG)
+    list(APPEND _install_command --config "${TEST_CONFIG}")
+endif()
+execute_process(
+    COMMAND ${_install_command}
+    RESULT_VARIABLE _install_status
+    OUTPUT_VARIABLE _install_output
+    ERROR_VARIABLE _install_error)
+if(NOT _install_status EQUAL 0)
+    message(FATAL_ERROR
+        "ChainSDP install failed (${_install_status})\n${_install_output}\n${_install_error}")
+endif()
+
+function(_chainsdp_run_installed_consumer suffix use_cuda)
+    set(_consumer_build "${_consumer_build_root}/${suffix}")
+    set(_configure_command
+        "@CMAKE_COMMAND@"
+        -S "@CMAKE_CURRENT_SOURCE_DIR@/package"
+        -B "${_consumer_build}"
+        -G "@CMAKE_GENERATOR@"
+        "-DCMAKE_PREFIX_PATH=${_install_prefix}"
+        "-DCMAKE_C_COMPILER=@CMAKE_C_COMPILER@"
+        "-DBUILD_TESTING=ON")
+    if(NOT "@CMAKE_GENERATOR_PLATFORM@" STREQUAL "")
+        list(APPEND _configure_command -A "@CMAKE_GENERATOR_PLATFORM@")
+    endif()
+    if(NOT "@CMAKE_GENERATOR_TOOLSET@" STREQUAL "")
+        list(APPEND _configure_command -T "@CMAKE_GENERATOR_TOOLSET@")
+    endif()
+    if(NOT "@CMAKE_CONFIGURATION_TYPES@" STREQUAL "")
+        # The selected configuration is supplied to build/CTest below.
+    elseif(NOT "@CMAKE_BUILD_TYPE@" STREQUAL "")
+        list(APPEND _configure_command "-DCMAKE_BUILD_TYPE=@CMAKE_BUILD_TYPE@")
+    endif()
+    if("@CHAINSDP_ENABLE_SANITIZERS@" STREQUAL "ON")
+        # A sanitizer build installs an instrumented library, so the consumer
+        # links the same runtime; the exported package carries no sanitizer flags.
+        list(APPEND _configure_command
+            "-DCMAKE_C_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer"
+            "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined")
+    endif()
+
+    if("${use_cuda}" STREQUAL "ON")
+        list(APPEND _configure_command "-DCHAINSDP_CONSUMER_USE_CUDA=ON")
+    endif()
+
+    execute_process(
+        COMMAND ${_configure_command}
+        RESULT_VARIABLE _configure_status
+        OUTPUT_VARIABLE _configure_output
+        ERROR_VARIABLE _configure_error)
+    if(NOT _configure_status EQUAL 0)
+        message(FATAL_ERROR
+            "Installed-package ${suffix} consumer configure failed (${_configure_status})\n${_configure_output}\n${_configure_error}")
+    endif()
+
+    set(_build_command "@CMAKE_COMMAND@" --build "${_consumer_build}")
+    if(TEST_CONFIG)
+        list(APPEND _build_command --config "${TEST_CONFIG}")
+    endif()
+    execute_process(
+        COMMAND ${_build_command}
+        RESULT_VARIABLE _build_status
+        OUTPUT_VARIABLE _build_output
+        ERROR_VARIABLE _build_error)
+    if(NOT _build_status EQUAL 0)
+        message(FATAL_ERROR
+            "Installed-package ${suffix} consumer build failed (${_build_status})\n${_build_output}\n${_build_error}")
+    endif()
+
+    set(_ctest_command "@CMAKE_CTEST_COMMAND@"
+        --test-dir "${_consumer_build}" --output-on-failure)
+    if(TEST_CONFIG)
+        list(APPEND _ctest_command -C "${TEST_CONFIG}")
+    endif()
+    execute_process(
+        COMMAND ${_ctest_command}
+        RESULT_VARIABLE _test_status
+        OUTPUT_VARIABLE _test_output
+        ERROR_VARIABLE _test_error)
+    if(NOT _test_status EQUAL 0)
+        message(FATAL_ERROR
+            "Installed-package ${suffix} consumer test failed (${_test_status})\n${_test_output}\n${_test_error}")
+    endif()
+    message(STATUS "Installed-package ${suffix} consumer passed")
+endfunction()
+
+_chainsdp_run_installed_consumer(core OFF)
+if("@CHAINSDP_USE_GPU@" STREQUAL "ON")
+    _chainsdp_run_installed_consumer(cuda ON)
+endif()

@@ -1,0 +1,13 @@
+build*/
+*.npz
+*.mat
+!/tests/fixtures/*.mat
+*.log
+*.o
+*.so
+*.a
+*.dll
+*.exe
+__pycache__/
+dist/
+third_party/

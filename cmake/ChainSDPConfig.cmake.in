@@ -1,0 +1,130 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+function(_chainsdp_make_interface_dependency target libraries)
+    if(NOT TARGET ${target})
+        add_library(${target} INTERFACE IMPORTED GLOBAL)
+        set_property(TARGET ${target} PROPERTY
+            INTERFACE_LINK_LIBRARIES "${libraries}")
+    endif()
+endfunction()
+
+function(_chainsdp_missing_dependency message_text)
+    set(ChainSDP_FOUND FALSE PARENT_SCOPE)
+    set(ChainSDP_NOT_FOUND_MESSAGE "${message_text}" PARENT_SCOPE)
+endfunction()
+
+# Dependencies of the static CPU library are link-only implementation details,
+# but they must still be present on a final executable's link line.
+find_dependency(ZLIB)
+find_dependency(OpenMP COMPONENTS C)
+find_dependency(Threads)
+
+if(@CHAINSDP_CONFIG_WITH_PARDISO@)
+    find_library(ChainSDP_MKL_RT_LIBRARY NAMES mkl_rt
+        HINTS ENV MKLROOT
+        PATH_SUFFIXES lib lib/intel64 lib/intel64_lin)
+    if(NOT ChainSDP_MKL_RT_LIBRARY AND NOT "@CHAINSDP_CONFIG_MKL_RT_HINT@" STREQUAL "")
+        find_library(ChainSDP_MKL_RT_LIBRARY NAMES mkl_rt
+            PATHS "@CHAINSDP_CONFIG_MKL_RT_HINT@" NO_DEFAULT_PATH)
+    endif()
+    if(NOT ChainSDP_MKL_RT_LIBRARY)
+        _chainsdp_missing_dependency(
+            "ChainSDP was built with MKL PARDISO, but mkl_rt was not found; load the MKL module or set CMAKE_PREFIX_PATH")
+        return()
+    endif()
+    _chainsdp_make_interface_dependency(
+        ChainSDPDeps::BLAS "${ChainSDP_MKL_RT_LIBRARY}")
+    _chainsdp_make_interface_dependency(
+        ChainSDPDeps::LAPACK "${ChainSDP_MKL_RT_LIBRARY}")
+else()
+    find_dependency(BLAS)
+    find_dependency(LAPACK)
+    if(TARGET BLAS::BLAS)
+        set(_chainsdp_blas BLAS::BLAS)
+    else()
+        set(_chainsdp_blas "${BLAS_LIBRARIES}")
+    endif()
+    if(TARGET LAPACK::LAPACK)
+        set(_chainsdp_lapack LAPACK::LAPACK)
+    else()
+        set(_chainsdp_lapack "${LAPACK_LIBRARIES}")
+    endif()
+    _chainsdp_make_interface_dependency(
+        ChainSDPDeps::BLAS "${_chainsdp_blas}")
+    _chainsdp_make_interface_dependency(
+        ChainSDPDeps::LAPACK "${_chainsdp_lapack}")
+endif()
+
+find_library(ChainSDP_AMD_LIBRARY NAMES amd libamd.so.2)
+if(NOT ChainSDP_AMD_LIBRARY)
+    _chainsdp_missing_dependency(
+        "ChainSDP requires SuiteSparse AMD; install/load SuiteSparse or set CMAKE_PREFIX_PATH")
+    return()
+endif()
+if(NOT TARGET ChainSDPDeps::AMD)
+    add_library(ChainSDPDeps::AMD UNKNOWN IMPORTED GLOBAL)
+    set_target_properties(ChainSDPDeps::AMD PROPERTIES
+        IMPORTED_LOCATION "${ChainSDP_AMD_LIBRARY}")
+endif()
+
+if(@CHAINSDP_CONFIG_WITH_CHOLMOD@)
+    find_library(ChainSDP_CHOLMOD_LIBRARY NAMES cholmod libcholmod.so.3)
+    if(NOT ChainSDP_CHOLMOD_LIBRARY)
+        _chainsdp_missing_dependency(
+            "ChainSDP was built with CHOLMOD, but libcholmod was not found")
+        return()
+    endif()
+    set(_chainsdp_cholmod_libraries "${ChainSDP_CHOLMOD_LIBRARY}")
+    foreach(_dependency colamd camd ccolamd suitesparseconfig metis)
+        find_library(ChainSDP_${_dependency}_LIBRARY NAMES ${_dependency})
+        if(ChainSDP_${_dependency}_LIBRARY)
+            list(APPEND _chainsdp_cholmod_libraries
+                "${ChainSDP_${_dependency}_LIBRARY}")
+        endif()
+    endforeach()
+    _chainsdp_make_interface_dependency(
+        ChainSDPDeps::CHOLMOD "${_chainsdp_cholmod_libraries}")
+endif()
+
+if(@CHAINSDP_CONFIG_WITH_MATIO@)
+    find_library(ChainSDP_MATIO_LIBRARY NAMES matio)
+    if(NOT ChainSDP_MATIO_LIBRARY)
+        _chainsdp_missing_dependency(
+            "ChainSDP was built with MAT input support, but libmatio was not found")
+        return()
+    endif()
+    _chainsdp_make_interface_dependency(
+        ChainSDPDeps::Matio "${ChainSDP_MATIO_LIBRARY}")
+endif()
+
+set(ChainSDP_Core_FOUND TRUE)
+set(ChainSDP_CUDA_FOUND FALSE)
+include("${CMAKE_CURRENT_LIST_DIR}/ChainSDPCoreTargets.cmake")
+
+foreach(_component IN LISTS ChainSDP_FIND_COMPONENTS)
+    if(NOT _component STREQUAL "Core" AND NOT _component STREQUAL "CUDA")
+        set(ChainSDP_${_component}_FOUND FALSE)
+        set(ChainSDP_NOT_FOUND_MESSAGE
+            "Unsupported ChainSDP component: ${_component}")
+    endif()
+endforeach()
+
+if("CUDA" IN_LIST ChainSDP_FIND_COMPONENTS)
+    if(@CHAINSDP_CONFIG_WITH_CUDA@)
+        find_dependency(CUDAToolkit)
+        set(_chainsdp_saved_module_path "${CMAKE_MODULE_PATH}")
+        list(PREPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")
+        set(_chainsdp_cudss_hints "@CHAINSDP_CONFIG_CUDSS_HINTS@")
+        find_dependency(cuDSS)
+        set(CMAKE_MODULE_PATH "${_chainsdp_saved_module_path}")
+        include("${CMAKE_CURRENT_LIST_DIR}/ChainSDPCUDATargets.cmake")
+        set(ChainSDP_CUDA_FOUND TRUE)
+    else()
+        set(ChainSDP_NOT_FOUND_MESSAGE
+            "This ChainSDP installation was built without the CUDA component")
+    endif()
+endif()
+
+check_required_components(ChainSDP)

@@ -1,0 +1,61 @@
+# Publishing a release on GitHub uploads its source distribution to PyPI, whose project chainsdp trusts this
+# workflow (a trusted publisher: this repository, publish.yml, environment pypi).
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test the source distribution
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install the dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libopenblas-dev liblapack-dev libsuitesparse-dev zlib1g-dev
+          python -m pip install build twine pytest scipy
+      - name: Build the source distribution
+        run: |
+          python -m build --sdist
+          python -m twine check --strict dist/*
+      - name: Check that the release has the version of the package
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: test -f "dist/chainsdp-${TAG#v}.tar.gz"
+      - name: Install it as pip does, and test
+        run: |
+          python -m pip install -v dist/*.tar.gz
+          python -m pytest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist
+          if-no-files-found: error
+
+  publish:
+    name: Upload to PyPI
+    needs: build
+    if: github.event_name == 'release' && github.repository == 'HongpeiLi/ChainSDP'
+    runs-on: ubuntu-24.04
+    environment:
+      name: pypi
+      url: https://pypi.org/project/chainsdp/
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdist
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
